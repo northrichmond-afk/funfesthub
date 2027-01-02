@@ -59,7 +59,7 @@ export async function riskPane(box, ctx) {
   const missing = rows.filter(r => !r.forms.length || r.other).length, tasks = dayTasks(rows, daily), todo = tasks.filter(t => !t.daily && !doneFor(filed, t, tasks)).length;
   // One form of the day's list: today it opens to fill in and sign; once filed, what was filed
   const task = t => { const i = tasks.indexOf(t), r = doneFor(filed, t, tasks), f = t.form;
-    return `<div class="risk-form">${f ? `<button type="button" class="link" data-task="${i}">📄 ${esc(f.title)}</button> ${review(f, today)}${t.other ? ` <span class="pill warn">Written for ${esc(clubsOf(f))}</span>` : ''}` : `<span class="pill bad">No form</span> ${templates.some(x => covers(x, t.key)) ? `<button type="button" class="small primary" data-temp="${esc(t.key)}">📚 Use the template</button> ` : ''}<button type="button" class="small" data-new="${esc(t.name)}">✏ Write the form</button> <button type="button" class="small" data-add="${esc(t.name)}">📎 Add a file</button>`}
+    return `<div class="risk-form">${f ? `<button type="button" class="link" data-task="${i}">📄 ${esc(f.title)}</button> ${review(f, today)}${t.other ? ` <span class="pill warn">Written for ${esc(clubsOf(f))}</span>` : ''}` : `<span class="pill bad">No form</span> ${templates.some(x => covers(x, t.key)) ? `<button type="button" class="small primary" data-temp="${esc(t.key)}">📚 Use the template</button> ` : ''}<button type="button" class="small" data-blank="${esc(t.name)}">📄 Blank form</button> <button type="button" class="small" data-add="${esc(t.name)}">📎 Add a file</button>`}
       <div class="small">${r ? `<span class="pill ${r.problems ? 'warn' : 'ok'}">✔ Filed ${filedLate(r) ? `late, ${esc(long(r.done_at.slice(0, 10)))}` : esc(at(r.done_at))}</span> ${esc(r.signers.join(', '))} <button type="button" class="link" data-rec="${r.id}">View</button> <button type="button" class="small" data-sign="${r.id}">✍ Add signature</button>`
         : day <= today ? `${t.daily ? '' : day === today ? (f ? '<span class="pill warn">To sign</span>' : '') : day >= first ? '<span class="pill bad">Not filed</span>' : ''}` : ''}</div></div>`; };
   const formRow = (f, other) => `<div class="risk-form"><button type="button" class="link" data-open="${f.id}">📄 ${esc(f.title)}</button> ${review(f, today)}${other ? ` <span class="pill warn">Written for ${esc(clubsOf(f))}</span>` : ''}</div>`;
@@ -86,7 +86,7 @@ export async function riskPane(box, ctx) {
     <details class="card" id="rkActs"><summary><b>Activities</b> <span class="muted">${known.length}</span>${n(known.filter(a => !formsFor(a.name, forms, club).forms.length).length, 'without a form')}</summary>
       <p class="small muted">Every activity on head office’s list, once each (age groups and times are together).</p>
       <div class="table-wrap"><table><tr><th>Activity</th><th>Forms at ${esc(ctx.clubLabel(club) || 'this club')}</th></tr>
-      ${known.map(a => { const r = formsFor(a.name, forms, club); return `<tr><td><b>${esc(a.name)}</b>${a.names.length > 1 ? `<div class="small muted">${esc(a.names.filter(x => x !== a.name).join(' · '))}</div>` : ''}</td><td>${r.forms.map(f => formRow(f, r.other)).join('') || '<span class="muted">None</span>'}</td></tr>`; }).join('')}</table></div></details>`;
+      ${known.map(a => { const r = formsFor(a.name, forms, club); return `<tr><td><b>${esc(a.name)}</b>${a.names.length > 1 ? `<div class="small muted">${esc(a.names.filter(x => x !== a.name).join(' · '))}</div>` : ''}</td><td>${r.forms.map(f => formRow(f, r.other)).join('') || `<span class="muted">None</span> <button type="button" class="small" data-blank="${esc(a.name)}">📄 Blank form</button>`}</td></tr>`; }).join('')}</table></div></details>`;
   const $ = s => box.querySelector(s);
   const list = () => {
     const words = find.toLowerCase().split(/\s+/).filter(Boolean);
@@ -112,9 +112,11 @@ export async function riskPane(box, ctx) {
   $('#rkFind').oninput = e => { find = e.target.value; list(); };
   $('#rkFiles').onchange = e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addForms(c, files); };
   box.onclick = e => {
-    const b = e.target.closest('[data-open],[data-edit],[data-add],[data-new],[data-task],[data-rec],[data-sign],[data-temp]'); if (!b) return;
+    const b = e.target.closest('[data-open],[data-edit],[data-add],[data-new],[data-task],[data-rec],[data-sign],[data-temp],[data-blank]'); if (!b) return;
     if (b.dataset.temp !== undefined) return addTemplates(c, b.dataset.temp);
     const rec = [...filed, ...recs].find(r => r.id === (b.dataset.rec || b.dataset.sign)), fc = { sb, dlg: ctx.dlg, club, clubLabel: ctx.clubLabel(club), place: placeOf(club), me: ctx.me, day, past: day < today, edit: editor(c) };
+    // The day's own activity is filled in and signed in one go; from the Activities list, or for a day to come, only written
+    if (b.dataset.blank) { const t = tasks.find(x => !x.form && x.name === b.dataset.blank && b.closest('.risk-row')); return riskForm(t && day <= today ? fc : { ...fc, sign: false }, t || { key: '', name: b.dataset.blank, form: null }, again); }
     if (b.dataset.sign) return riskSign(fc, rec, ctx.staff, again);
     if (b.dataset.rec) return viewRecord(ctx, rec, again);
     if (b.dataset.task) { const t = tasks[+b.dataset.task]; const r = doneFor(filed, t, tasks); return r ? viewRecord(ctx, r, again) : day <= today ? riskForm(fc, t, again) : showForm(c, t.form, t.daily ? '' : t.name); }

@@ -1,10 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { siteName, clubTitle, cleanContent, contentProblem, docFacts, riskDocHTML, riskDocPdf, COLUMNS, fillPlaces, toPlaces, readDoc } from '../shared/riskdoc.js';
+import { blankForm, blankContent, blankProblem, blankToPrint, siteName, clubTitle, cleanContent, contentProblem, docFacts, riskDocHTML, riskDocPdf, COLUMNS, fillPlaces, toPlaces, readDoc } from '../shared/riskdoc.js';
 
 const row = { item: 'Hall', hazard: 'Wet floor', harm: 'Children: slips', controls: '- Mop\n- Sign', level: 'Medium', left: 'Low', further: 'No' };
 const f = { title: 'Crafts', review_on: '2027-07-01' };
 
+test('a blank form: the layout with nothing in it, kept only when every risk is filled in', () => {
+  const b = blankForm('Magic', '2028-02-29'), c = blankContent('2027-01-02');
+  assert.deepEqual([b.title, b.activities, b.clubs, b.review_on, b.id], ['Magic', ['Magic'], null, '2029-02-28', undefined]);
+  assert.equal(c.written, 'January 2027'); assert.ok(c.rows.length > 2);
+  assert.deepEqual(cleanContent(c).rows, []); assert.match(blankProblem(cleanContent(c)), /at least one/);
+  assert.match(blankProblem({ rows: [{ ...row, level: '' }], sections: [] }), /risk level/); assert.equal(blankProblem({ rows: [row], sections: [] }), '');
+  const h = riskDocHTML(b, c, { place: { name: 'Riverside' }, activity: 'Magic', edit: true }); for (const [, l] of COLUMNS) assert.ok(h.includes(`<th>${l}</th>`)); assert.match(h, /2 January|29 February|28 February 2029/);
+  assert.ok(blankToPrint(c).rows.every(r => !r.item.trim()));
+});
 test('every form’s title is the club’s name and site', () => {
   assert.equal(clubTitle({ name: 'Riverside', venue: 'Oak Primary School (1 High Street, AB1 2CD)' }), 'Fun Fest Riverside, Oak Primary School');
   assert.equal(clubTitle({ name: 'Hilltop', venue: 'St Mary’s School, 2 The Green' }), 'Fun Fest Hilltop, St Mary’s School');
