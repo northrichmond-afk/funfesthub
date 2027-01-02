@@ -53,6 +53,17 @@ export function contentProblem(c) {
   const r = c.rows.find(x => !x.item && !x.hazard); if (r) return 'Each row needs the activity, area or hazard.';
   const s = c.sections.find(x => !x.title); return s ? 'Each extra part needs a heading.' : '';
 }
+/** A blank form for an activity that has none: the standard layout with empty risks (the hints are only shown, never saved), to be reviewed in a year. */
+export const BLANK_HINTS = ['e.g. The hall or outdoor area', 'e.g. Equipment and materials', 'e.g. Medical, allergy and SEND needs', 'e.g. Supervision and ratios'];
+export const blankForm = (name, today) => ({ title: name, activities: [name], clubs: null, every_day: false, review_on: `${+today.slice(0, 4) + 1}${today.slice(4).replace('-02-29', '-02-28')}`, standard: true });
+export const blankContent = today => ({ written: new Date(`${today}T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }), rows: BLANK_HINTS.map(() => ({})), sections: [] });
+/** To print and fill in by hand: tall empty rows. */
+export const blankToPrint = c => ({ ...c, rows: Array.from({ length: 5 }, () => ({ item: '\n\n\n\n' })), sections: [{ title: 'Signed', lines: [`Name ${'_'.repeat(40)}   Signature ${'_'.repeat(40)}   Date ${'_'.repeat(20)}`] }] });
+/** What a blank form still needs before it's saved ('' = fine): every risk says what it is, what could go wrong, what's done about it and how high it is. */
+export function blankProblem(c) {
+  if (!c.rows.length) return 'Write down at least one risk.';
+  return c.rows.some(r => !r.item || !r.hazard || !r.controls || !r.level) ? 'Each risk needs the activity, area or hazard, what could go wrong, what you do to reduce the risk, and the risk level.' : contentProblem(c);
+}
 const longDate = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const when = t => new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/London' });
 /** The box under the title. info: { day, name } of the assessment (none: a form not being filled in). */

@@ -6,7 +6,7 @@ import { esc, toast } from './ui.js';
 import { signaturePad } from './signature.js';
 import { ANSWERS } from './safety.js';
 import { LEVELS, riskChecks, recordProblem, filedLate } from './risk.js';
-import { riskDocHTML, riskDocPdf, loadPdf, readDoc, riskRow, partBox, cleanContent, contentProblem } from './riskdoc.js';
+import { riskDocHTML, riskDocPdf, loadPdf, readDoc, riskRow, partBox, cleanContent, contentProblem, BLANK_HINTS, blankForm, blankContent, blankToPrint, blankProblem } from './riskdoc.js';
 
 export const BUCKET = 'risk-forms';
 const isPdf = f => !f.standard && /\.pdf$/i.test(f.file_name), shows = f => /\.(pdf|png|jpe?g)$/i.test(f.file_name);
@@ -66,15 +66,16 @@ const sigBox = '<canvas class="sigpad"></canvas><button type="button" data-clear
 
 /** ctx = { sb, dlg, club, clubLabel, me: { name }, place: { brand, name, venue } for the title (clubTitle), day, past: that day is over, edit: for admins, the form itself can be changed here: { places, brand, save(form, content) → the new version, details(form, content) }, sign: false = only to read and change, not to fill in }; task = { key, name, form, other } (dayTasks) */
 export function riskForm(ctx, task, done) {
-  let f = task.form;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' }), blank = !task.form && !!ctx.edit;   // an admin gets a blank form, which becomes the activity's form
+  let f = task.form || (blank ? blankForm(task.name, today) : null);
   const { dlg, sb } = ctx, id = crypto.randomUUID(), sign = ctx.sign !== false, past = !!ctx.past, qs = riskChecks(!!f, past), info = { name: ctx.me?.name || '', date: shortDay(ctx.day) };
   const made = f && isPdf(f) ? filledPdf(sb, f, info).then(b => URL.createObjectURL(new Blob([b], { type: 'application/pdf' }))) : null; made?.catch(() => {});
   const risk = () => `<div class="risk-item" data-risk><label>What’s the risk?<textarea name="risk" rows="2" maxlength="500"></textarea></label>
     <label>How high?<select name="level"><option value="">Choose…</option>${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
     <label>What are you doing about it?<textarea name="action" rows="2" maxlength="500"></textarea></label><button type="button" class="small" data-del>✕ Remove</button></div>`;
   dlg.innerHTML = `<form class="stack safety-form" novalidate><h2>📝 ${esc(task.name)}</h2>
-    ${sign ? `<p class="small muted" style="margin:0">Risk assessment for ${past ? `<b>${esc(longDay(ctx.day))}</b>` : 'today'}, ${esc(ctx.clubLabel)}.</p>${past ? '<div class="msg warn small">That day is over, so this is marked as filed late, with the real date and time you sign it.</div>' : ''}` : ''}${ctx.edit && f?.standard ? '<p class="small muted" style="margin:0">Change any risk by typing in it.</p>' : ''}
-    ${f?.standard ? `${task.other ? '<div><span class="pill warn">Written for another club</span></div>' : ''}<div data-doc><p class="muted">Loading the form…</p></div><div><button type="button" class="small" data-read>🖨 Open as a PDF</button>${ctx.edit ? ' <button type="button" class="small" data-details>⚙ Name, clubs and review date</button> <button type="button" class="small primary" data-keep disabled>💾 Save changes to the form</button>' : ''}</div>` : f ? `<div><button type="button" class="primary" data-read>📄 Read the form</button>${task.other ? ' <span class="pill warn">Written for another club</span>' : ''}</div>${isPdf(f) ? '<div class="risk-view" data-view></div>' : ''}` : '<div class="msg warn small">There’s no form for this activity yet, so write down the risks below.</div>'}
+    ${sign ? `<p class="small muted" style="margin:0">Risk assessment for ${past ? `<b>${esc(longDay(ctx.day))}</b>` : 'today'}, ${esc(ctx.clubLabel)}.</p>${past ? '<div class="msg warn small">That day is over, so this is marked as filed late, with the real date and time you sign it.</div>' : ''}` : ''}${blank ? `<p class="small" style="margin:0">This activity has no form yet, so here’s a blank one. What you write is kept as the form for <b>${esc(task.name)}</b> at every club, for next time too.</p>` : ctx.edit && f?.standard ? '<p class="small muted" style="margin:0">Change any risk by typing in it.</p>' : ''}
+    ${f?.standard ? `${task.other ? '<div><span class="pill warn">Written for another club</span></div>' : ''}<div data-doc><p class="muted">Loading the form…</p></div><div><button type="button" class="small" data-read>${blank ? '🖨 Print' : '🖨 Open as a PDF'}</button>${ctx.edit ? `${blank ? '' : ' <button type="button" class="small" data-details>⚙ Name, clubs and review date</button>'} <button type="button" class="small primary" data-keep disabled>💾 ${blank ? 'Save the form' : 'Save changes to the form'}</button>` : ''}</div>` : f ? `<div><button type="button" class="primary" data-read>📄 Read the form</button>${task.other ? ' <span class="pill warn">Written for another club</span>' : ''}</div>${isPdf(f) ? '<div class="risk-view" data-view></div>' : ''}` : '<div class="msg warn small">There’s no form for this activity yet, so write down the risks below.</div>'}
     <div class="stack ${sign ? '' : 'hidden'}"><ol class="safety-q">${qs.map((q, i) => `<li data-q="${i}"><div>${esc(q)}</div><div class="safety-a" role="radiogroup" aria-label="${esc(q)}">${Object.entries(ANSWERS).map(([k, l]) => `<label class="${k}"><input type="radio" name="a${i}" value="${k}"><span>${l}</span></label>`).join('')}</div>
       <label class="small hidden" data-note="${i}">What’s the problem, and what have you done about it?<textarea name="n${i}" rows="2" maxlength="1000"></textarea></label></li>`).join('')}</ol>
     <div class="stack" data-risks><b>${f ? `Any other risks ${past ? 'that day' : 'today'}?` : 'Risks'}</b>${f ? '<span class="small muted">Only ones that aren’t on the form.</span>' : risk()}</div>
@@ -89,7 +90,7 @@ export function riskForm(ctx, task, done) {
   dlg.showModal(); dlg.scrollTop = 0;
   const pad = signaturePad($('canvas'));
   $('[data-clear]').onclick = () => pad.clear();
-  $('[data-read]')?.addEventListener('click', () => (f.standard ? openStandard(sb, f, about, read()) : openFilled(sb, f, info, made)));
+  $('[data-read]')?.addEventListener('click', () => (blank && !f.id && !changed() ? openStandard(sb, f, { place: about.place, activity: about.activity }, blankToPrint(content)) : f.standard ? openStandard(sb, f, about, read()) : openFilled(sb, f, info, made)));
   const drawDoc = () => formContent(sb, f).then(c => { content = c; const box = $('[data-doc]'); if (box) draw(); })
     .catch(e => { const box = $('[data-doc]'); if (!box) return; box.innerHTML = `<div class="msg bad">Couldn’t load the form: ${esc(e.message)} <button type="button" class="small">Try again</button></div>`; box.querySelector('button').onclick = drawDoc; });
   // An admin changes the form where it's read: saved as a new version, by itself or when it's signed
@@ -98,12 +99,13 @@ export function riskForm(ctx, task, done) {
   const grow = t => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; };
   let saved = false;
   const keepForm = async () => {
-    const c = read(), why = contentProblem(c); if (why) { bad(why); return false; }
+    const c = read(), why = blank && !f.id ? blankProblem(c) : contentProblem(c); if (why) { bad(why); return false; }
     try { f = await ctx.edit.save(f, c); } catch (e) { bad(offline(e.message)); return false; }
     saved = true; content = c; draw(); return true;
   };
-  const draw = () => { const box = $('[data-doc]'); if (!box) return; box.innerHTML = riskDocHTML(f, content, about); box.querySelectorAll('textarea').forEach(grow); if ($('[data-keep]')) $('[data-keep]').disabled = true; };
-  if (f?.standard) drawDoc();
+  const draw = () => { const box = $('[data-doc]'); if (!box) return; box.innerHTML = riskDocHTML(f, content, about); box.querySelectorAll('textarea').forEach(grow); if ($('[data-keep]')) $('[data-keep]').disabled = true;
+    if (blank && !f.id) box.querySelectorAll('[data-row] [name=c_item]').forEach((t, i) => { t.placeholder = BLANK_HINTS[i] || ''; }); };
+  if (blank) { content = blankContent(today); draw(); } else if (f?.standard) drawDoc();
   if (ctx.edit && f?.standard) {
     dlg.addEventListener('close', () => { if (saved) done?.(); }, { once: true });
     const box = $('[data-doc]'), mark = () => { touched = true; $('[data-keep]').disabled = !changed(); };
@@ -114,7 +116,7 @@ export function riskForm(ctx, task, done) {
       else if (b.matches('[data-addpart]')) { box.querySelector('.risk-doc').insertAdjacentHTML('beforeend', partBox()); box.querySelector('[data-part]:last-child input').focus(); } else return;
       mark(); });
     $('[data-keep]').onclick = async ev => { ev.target.disabled = true; $('.msgs').innerHTML = ''; if (await keepForm()) toast('Form saved ✓'); else ev.target.disabled = false; };
-    $('[data-details]').onclick = () => { if (!content) return; if (touched && (changed() || sign) && !window.confirm('Leave this? What you’ve written here and not saved isn’t kept.')) return; // eslint-disable-line no-alert
+    if ($('[data-details]')) $('[data-details]').onclick = () => { if (!content) return; if (touched && (changed() || sign) && !window.confirm('Leave this? What you’ve written here and not saved isn’t kept.')) return; // eslint-disable-line no-alert
       dlg.close(); setTimeout(() => ctx.edit.details(f, content), 0); };
   }
   // On a computer the form shows here too; phones show only a PDF's first page in a box, so they open it
@@ -138,6 +140,7 @@ export function riskForm(ctx, task, done) {
       checks.forEach((x, i) => $(`[data-q="${i}"]`).classList.toggle('todo', !x.a || (x.a === 'no' && !x.note)));
       $('.todo')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return bad(why);
     }
+    if (blank && !f.id) { const need = blankProblem(read()); if (need) { $('[data-doc]').scrollIntoView({ block: 'start', behavior: 'smooth' }); return bad(need); } }
     if (f?.standard && !content) return bad('The form hasn’t loaded yet, so it can’t be signed.');
     if (pad.isEmpty()) return bad('Please sign in the box.');
     const b = $('[data-save]'); b.disabled = true;
