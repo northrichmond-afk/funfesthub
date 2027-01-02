@@ -361,7 +361,7 @@ async function onboardingCard(ctx, box) {
           ${items.map(x => `<tr><td>${x.ok ? '✅' : x.optional ? '◻️' : '❌'}</td><td><b>${esc(x.label)}</b>${x.optional ? ' <span class="small muted">(optional)</span>' : ''}</td>
             <td class="small">${x.ok ? esc(x.note || '') : esc(x.how)}</td></tr>`).join('')}
         </table></div>
-        <p class="actions"><button data-copy="${i}">Copy what’s missing</button>
+        <p class="actions"><button class="primary" data-setup="${esc(r.id)}|${esc(firstClub((ctx.orgs || []).find(o => o.id === r.id)))}">Open its Setup</button> <button data-copy="${i}">Copy what’s missing</button>
           ${r.owner_email ? `<a class="btn" href="mailto:${encodeURIComponent(r.owner_email)}?subject=${encodeURIComponent(`Setting up ${r.brand || 'Fun Fest'} Hub`)}&body=${encodeURIComponent(`Hi,\n\n${onboardingText(r)}\n\nAny questions, just reply to this email.`)}">✉️ Email the owner</a>` : ''}</p>
       </details>`;
     }).join('')}`;
@@ -382,7 +382,7 @@ async function featuresCard(ctx, box) {
     <div class="table-wrap"><table>
       <tr><th>Club</th>${FEATURES.map(([k, l, what, scope, def]) => `<th class="center small" title="${esc(what)}">${esc(l)}${def ? ' ✳' : ''}${scope === 'business' ? '<br><span class="muted">(business)</span>' : ''}</th>`).join('')}<th></th></tr>
       ${orgs.map(o => `<tr><th colspan="${FEATURES.length + 2}" style="text-align:left">🛡 ${esc(o)}</th></tr>${clubs.filter(c => c.org_name === o).map(c => `
-        <tr data-fslug="${esc(c.slug)}"><td>${esc(c.label)}${c.active ? '' : ' <span class="pill">inactive</span>'}</td>
+        <tr data-fslug="${esc(c.slug)}"><td>${setupLink(c.org_id, c.slug, c.label)}${c.active ? '' : ' <span class="pill">inactive</span>'}</td>
           ${FEATURE_KEYS.map(k => `<td class="center"><input type="checkbox" data-fk="${k}" style="width:auto" ${hasFeature(c, k) ? 'checked' : ''}></td>`).join('')}
           <td><button class="small primary" data-fsave="${esc(c.slug)}">Save</button></td></tr>`).join('') || `<tr><td colspan="${FEATURES.length + 2}" class="small muted">No clubs yet.</td></tr>`}`).join('')}
     </table></div>`;
@@ -396,6 +396,10 @@ async function featuresCard(ctx, box) {
   });
 }
 
+/** The club a franchisee opens on: its first active one, else its first, else '' (pure, tested). */
+export const firstClub = o => ((o?.clubs || []).find(c => c.active) || o?.clubs?.[0])?.slug || '';
+const setupLink = (id, slug, text) => `<button type="button" class="link" data-setup="${esc(id)}|${esc(slug)}" title="Open its Setup">${esc(text)}</button>`;
+
 export async function tabFranchisees(ctx) {
   const { sb, view } = ctx;
   const { data, error } = await sb.rpc('platform_orgs');
@@ -404,10 +408,10 @@ export async function tabFranchisees(ctx) {
   view.innerHTML = `
     <div class="card">
       <h2>Franchisees</h2>
-      <p class="small muted">Each franchisee has its own clubs, staff and payments; they can’t see each other’s data, and you only see this summary.</p>
+      <p class="small muted">Each franchisee has its own clubs, staff and payments; they can’t see each other’s data. Click a franchisee, or one of its clubs, to open its <b>Setup</b> (each visit is logged).</p>
       <div class="table-wrap"><table>
-        <tr><th>Business</th><th>Brand</th><th class="num">Clubs</th><th class="num">Staff</th><th>Admins</th><th>Last sign-in</th><th>Set up</th></tr>
-        ${data.map(o => `<tr><td><b>${esc(o.name)}</b></td><td>${esc(o.brand)}</td><td class="num">${o.clubs}</td><td class="num">${o.staff}</td>
+        <tr><th>Business</th><th>Brand</th><th>Clubs</th><th class="num">Staff</th><th>Admins</th><th>Last sign-in</th><th>Set up</th></tr>
+        ${data.map(o => ({ ...o, list: (ctx.orgs || []).find(x => x.id === o.id)?.clubs || [] })).map(o => `<tr data-setup="${esc(o.id)}|${esc(firstClub({ clubs: o.list }))}"><td><b>${setupLink(o.id, firstClub({ clubs: o.list }), o.name)}</b></td><td>${esc(o.brand)}</td><td class="small">${o.list.map(c => setupLink(o.id, c.slug, c.label)).join(', ') || o.clubs}</td><td class="num">${o.staff}</td>
           <td class="small">${esc(o.admins || '')}</td><td class="small">${o.last_sign_in ? new Date(o.last_sign_in).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</td>
           <td class="small">${new Date(o.created_at).toLocaleDateString('en-GB')}</td></tr>`).join('')}
       </table></div>
@@ -426,6 +430,8 @@ export async function tabFranchisees(ctx) {
       </form>
       <div id="nfDone"></div>
     </div>`;
+  view.onclick = ev => { const b = ev.target.closest('[data-setup]'); if (!b || !view.contains(b) || (b.tagName === 'TR' && String(window.getSelection?.() || ''))) return;   // copying an email isn't a click
+    const [id, slug] = b.dataset.setup.split('|'); view.onclick = null; Promise.resolve(ctx.openSetup?.(id, slug)).then(ok => { if (ok === false) tabFranchisees(ctx); }); };
   featuresCard(ctx, view.querySelector('#featCard'));
   onboardingCard(ctx, view.querySelector('#onbReport'));
   const form = view.querySelector('#nf');
