@@ -168,7 +168,8 @@ tr.ts-days td.ts-notes { white-space: normal; min-width: 7rem; }
 
 /* Employees list: double-click a person to open them */
 tr.staff-row { cursor: pointer; user-select: none; }
-tr.staff-row:hover td { background: #f5f3ff; }
+tr[data-setup] { cursor: pointer; }
+tr[data-setup]:hover td, tr.staff-row:hover td { background: #f5f3ff; }
 /* Accident forms: double-click a form to view it */
 tr.acc-row { cursor: pointer; user-select: none; }
 tr.acc-row:hover td { background: #f5f3ff; }

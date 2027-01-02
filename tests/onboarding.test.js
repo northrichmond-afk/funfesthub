@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { onboardingItems, onboardingText } from '../admin/clubs.js';
+import { onboardingItems, onboardingText, firstClub } from '../admin/clubs.js';
 
 test('onboarding report: lists what a new franchisee still has to do', () => {
   const r = { name: 'Harrow Fun Fest Ltd', owner_email: 'owner@example.com', owner_signed_in: true,
@@ -20,4 +20,10 @@ test('onboarding report: fully set up', () => {
   const r = { name: 'X Ltd', owner_signed_in: true, checks: { companyNo: true, phone: true, address: true, sendFrom: true, clubs: 2, clubsNoInvoice: [], clubsNoVenue: [],
     wpLogin: true, orders: 50, safeguardingPhone: true, staff: 4, staffSignedIn: 3, ppKey: true, logo: true, rota: 10 } };
   assert.equal(onboardingText(r), 'X Ltd is fully set up.');
+});
+
+test('a franchisee opens on its first active club', () => {
+  assert.equal(firstClub({ clubs: [{ slug: 'old', active: false }, { slug: 'north', active: true }, { slug: 'west', active: true }] }), 'north');
+  assert.equal(firstClub({ clubs: [{ slug: 'old', active: false }] }), 'old');
+  assert.deepEqual([firstClub({ clubs: [] }), firstClub(undefined)], ['', '']);
 });

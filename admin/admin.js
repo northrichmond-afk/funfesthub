@@ -186,14 +186,20 @@ function renderSuperPicker(el) {
   const sel = el.querySelector('#clubPick');
   sel.onchange = async () => {
     const [id, slug] = sel.value.split('|');
-    if (id === org.id) { if (slug) pickClub(slug); return; }
-    sel.disabled = true;
-    const { error } = await sb.rpc('super_switch_org', { p_org: id });
-    if (error) { sel.disabled = false; return toast(error.message); }
-    try { if (slug) sessionStorage.setItem('ff-club', slug); else sessionStorage.removeItem('ff-club'); sessionStorage.removeItem(ROTA_WEEK_KEY); } catch { /* storage off */ }
-    forgetView();   // dates, venues and staff picked belong to the other franchisee
-    location.reload();
+    sel.disabled = id !== org.id;
+    if (!await openClub(id, slug)) sel.disabled = false;
   };
+}
+/** Super user: opens a franchisee's club ('' = its first, or none yet), on the page shown or the one given. */
+async function openClub(id, slug, tab = state.tab) {
+  if (id === org.id) { state.tab = tab; if (slug) pickClub(slug); else go(tab); return true; }
+  const { error } = await sb.rpc('super_switch_org', { p_org: id });
+  if (error) { toast(error.message); return false; }
+  try { if (slug) sessionStorage.setItem('ff-club', slug); else sessionStorage.removeItem('ff-club'); sessionStorage.removeItem(ROTA_WEEK_KEY); } catch { /* storage off */ }
+  forgetView();   // dates, venues and staff picked belong to the other franchisee
+  history.replaceState(null, '', `#${tab}`);
+  location.reload();
+  return true;
 }
 
 // ── Boot ──────────────────────────────────────────────────────
@@ -356,7 +362,7 @@ async function onShiftGate(tab) {
 }
 function runTab(tab) {
   ({ today: tabToday, rota: () => { todayTab = 'rota'; go('today'); }, entries: tabEntries, requests: tabRequests, reports: tabReports,
-     staff: tabStaff, forms: () => tabForms({ view, dlg, me: state.me, staff: state.staff, staffName, open: (t, sub) => { if (t === 'today') todayTab = sub; if (t === 'staff') staffGroup = sub; go(t); } }), sites: tabSetupPage, franchisees: () => tabFranchisees({ sb, view, dlg }), settings: tabSetupPage, invoices: () => tabAdmin(view, dlg), pnl: () => import('./pnl.js').then(m => m.tabPnl({ sb, view, club: curClub(), clubLabel, sites: state.sites, allSites: state.allSites, staff: state.allStaff, rules: payRules() })), payroll: () => import('./payroll.js').then(m => m.tabPayroll({ sb, view, dlg, clubLabel, sites: state.allSites, holidayRate: holidayPayRate(), business: org.name || brand(),
+     staff: tabStaff, forms: () => tabForms({ view, dlg, me: state.me, staff: state.staff, staffName, open: (t, sub) => { if (t === 'today') todayTab = sub; if (t === 'staff') staffGroup = sub; go(t); } }), sites: tabSetupPage, franchisees: () => tabFranchisees({ sb, view, dlg, orgs: superOrgs, openSetup: (id, slug) => openClub(id, slug, 'sites') }), settings: tabSetupPage, invoices: () => tabAdmin(view, dlg), pnl: () => import('./pnl.js').then(m => m.tabPnl({ sb, view, club: curClub(), clubLabel, sites: state.sites, allSites: state.allSites, staff: state.allStaff, rules: payRules() })), payroll: () => import('./payroll.js').then(m => m.tabPayroll({ sb, view, dlg, clubLabel, sites: state.allSites, holidayRate: holidayPayRate(), business: org.name || brand(),
        paidMins: e => calcEntry(e, e.planned_shifts, payRulesOf(e.staff_id)).paidMins, range: rangeTs, openPerson: (id, after) => staffHub(state.allStaff.find(s => s.id === id), 'pay', after) })),
      payments: () => tabPayments({ view, dlg, me: state.me }), status: () => tabStatus({ view, email: state.me.email, limited: state.limited, club: CLUBS[curClub()]?.base, feat }), history: () => tabHistory({ sb, view, club: curClub(), clubLabel, staffName, siteName, clubSiteIds }), admin: () => go('invoices') }[tab] || tabToday)();
 }
